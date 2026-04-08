@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>HKICO QUIZ PRO 3.2</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="app">
+
+<!-- HOME -->
+<div id="home" class="card">
+<h1>HKICO QUIZ PRO 3.2</h1>
+
+<input type="text" id="studentName" placeholder="Nhập họ và tên học sinh">
+
+<select id="examSelect"></select>
+
+<button onclick="startQuiz()">Bắt đầu</button>
+<button onclick="openManager()">Quản lý đề</button>
+<button onclick="showLeaderboard()">Bảng xếp hạng</button>
+</div>
+
+<!-- QUIZ -->
+<div id="quiz" class="card hidden">
+<div class="top">
+<span id="displayName"></span>
+<span id="progressText"></span>
+</div>
+
+<div class="progress">
+<div id="progressBar"></div>
+</div>
+
+<h3 id="questionText"></h3>
+<div id="answers"></div>
+
+<button id="nextBtn" onclick="nextQuestion()">Câu tiếp theo</button>
+</div>
+
+<!-- RESULT -->
+<div id="result" class="card hidden">
+<h2>KẾT QUẢ</h2>
+<div id="resultContent"></div>
+<button onclick="goHome()">Trang chính</button>
+</div>
+
+<!-- LEADERBOARD -->
+<div id="leaderboard" class="card hidden">
+<h2>Bảng xếp hạng</h2>
+<div id="leaderboardList"></div>
+<button onclick="clearLeaderboard()">Xóa bảng điểm</button>
+<button onclick="goHome()">Trang chính</button>
+</div>
+
+<!-- MANAGER -->
+<div id="manager" class="card hidden">
+<h2>Quản lý đề</h2>
+
+<input type="text" id="newExamName" placeholder="Tên đề">
+<input type="number" id="questionCount" value="10">
+<button onclick="createExam()">Tạo đề</button>
+
+<hr>
+<div id="examList"></div>
+
+<button onclick="goHome()">Trang chính</button>
+</div>
+
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>

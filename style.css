@@ -1,0 +1,72 @@
+body{
+margin:0;
+font-family:Arial;
+background:linear-gradient(135deg,#a18cd1,#fbc2eb);
+display:flex;
+justify-content:center;
+padding:20px;
+}
+
+.card{
+background:white;
+width:100%;
+max-width:600px;
+padding:20px;
+border-radius:20px;
+box-shadow:0 10px 20px rgba(0,0,0,0.15);
+animation:fade 0.4s ease;
+}
+
+.hidden{display:none;}
+
+button{
+padding:10px;
+margin:5px 0;
+border:none;
+border-radius:10px;
+background:#6c63ff;
+color:white;
+cursor:pointer;
+transition:0.3s;
+}
+
+button:hover{
+background:#574fd6;
+transform:scale(1.05);
+}
+
+input,select{
+width:100%;
+padding:10px;
+margin:5px 0;
+border-radius:10px;
+border:1px solid #ccc;
+}
+
+.progress{
+height:10px;
+background:#eee;
+border-radius:10px;
+margin:10px 0;
+}
+
+#progressBar{
+height:10px;
+width:0%;
+background:#6c63ff;
+border-radius:10px;
+}
+
+.answerBtn{
+display:block;
+width:100%;
+margin:5px 0;
+}
+
+.correct{background:#4CAF50 !important;}
+.wrong{background:#f44336 !important;}
+
+@keyframes fade{
+from{opacity:0;transform:translateY(10px);}
+to{opacity:1;}
+}
