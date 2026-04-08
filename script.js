@@ -1,317 +1,382 @@
-// ================= NGÂN HÀNG CÂU HỎI MẪU =================
-const questionBank = [
-{question:"Scratch dùng để làm gì?",answers:["Soạn văn","Lập trình","Vẽ 3D","Chỉnh ảnh"],correct:1},
-{question:"1 byte bằng bao nhiêu bit?",answers:["4","8","16","32"],correct:1},
-{question:"Khối lệnh lặp dùng để?",answers:["Chạy nhiều lần","Dừng","Âm thanh","Vẽ"],correct:0},
-{question:"Biến dùng để?",answers:["Lưu dữ liệu","Xóa file","Tắt máy","In giấy"],correct:0},
-{question:"Khối màu xanh dương là?",answers:["Chuyển động","Âm thanh","Điều khiển","Sự kiện"],correct:0}
+// =======================
+// BIẾN TOÀN CỤC
+// =======================
+
+let exams = JSON.parse(localStorage.getItem("hkico_exams")) || [];
+let leaderboard = JSON.parse(localStorage.getItem("hkico_leaderboard")) || [];
+
+let currentExamId = null;
+let currentExam = null;
+
+let quizIndex = 0;
+let score = 0;
+let startTime = null;
+
+// =======================
+// BỘ CÂU HỎI MẪU
+// =======================
+
+const sampleQuestions = [
+  {
+    question: "Scratch thuộc loại phần mềm gì?",
+    answers: ["Soạn thảo văn bản", "Lập trình", "Thiết kế ảnh", "Lướt web"],
+    correct: 1
+  },
+  {
+    question: "Khối lệnh di chuyển trong Scratch có màu gì?",
+    answers: ["Xanh dương", "Tím", "Vàng", "Đỏ"],
+    correct: 0
+  },
+  {
+    question: "Lệnh 'repeat' dùng để làm gì?",
+    answers: ["Rẽ trái", "Lặp lại", "Dừng lại", "Phát nhạc"],
+    correct: 1
+  },
+  {
+    question: "Trục X trong Scratch là gì?",
+    answers: ["Trục dọc", "Trục ngang", "Góc quay", "Âm thanh"],
+    correct: 1
+  }
 ];
 
-// ================= BIẾN =================
-let currentExam=[];
-let currentIndex=0;
-let score=0;
-let studentName="";
-let startTime;
+// =======================
+// LƯU & LOAD
+// =======================
 
-// ================= LOAD =================
-window.onload=()=>{
-if(!localStorage.getItem("exams")){
-localStorage.setItem("exams","[]");
-}
-loadExamSelect();
-loadExamList();
-};
-
-// ================= TẠO ĐỀ =================
-function createExam(){
-let name=document.getElementById("newExamName").value.trim();
-let count=parseInt(document.getElementById("questionCount").value);
-
-if(!name){alert("Nhập tên đề");return;}
-
-let shuffled=[...questionBank].sort(()=>0.5-Math.random());
-let selected=shuffled.slice(0,count);
-
-let exams=JSON.parse(localStorage.getItem("exams"));
-exams.push({name,questions:selected});
-localStorage.setItem("exams",JSON.stringify(exams));
-
-alert("Tạo đề thành công!");
-loadExamSelect();
-loadExamList();
+function saveData() {
+  localStorage.setItem("hkico_exams", JSON.stringify(exams));
+  localStorage.setItem("hkico_leaderboard", JSON.stringify(leaderboard));
 }
 
-// ================= LOAD SELECT =================
-function loadExamSelect(){
-let exams=JSON.parse(localStorage.getItem("exams"));
-let select=document.getElementById("examSelect");
-select.innerHTML="";
+// =======================
+// CHUYỂN VIEW
+// =======================
 
-if(exams.length===0){
-select.innerHTML="<option>Chưa có đề</option>";
-return;
+function showView(id) {
+  document.querySelectorAll(".view").forEach(v => {
+    v.classList.add("hidden");
+  });
+  document.getElementById(id).classList.remove("hidden");
 }
 
-exams.forEach((e,i)=>{
-select.innerHTML+=`<option value="${i}">${e.name} (${e.questions.length} câu)</option>`;
-});
+// =======================
+// TRANG CHÍNH
+// =======================
+
+function goHome() {
+  showView("home");
+  renderExamSelect();
 }
 
-// ================= LOAD DANH SÁCH ĐỀ =================
-function loadExamList(){
-let exams=JSON.parse(localStorage.getItem("exams"));
-let html="";
-
-exams.forEach((e,i)=>{
-html+=`
-<div style="margin-bottom:10px;border-bottom:1px solid #ccc;padding:5px">
-<b>${e.name}</b> (${e.questions.length} câu)
-<br>
-<button onclick="viewExam(${i})">Xem</button>
-<button onclick="deleteExam(${i})">Xóa đề</button>
-</div>
-`;
-});
-document.getElementById("examList").innerHTML=html;
+function openManager() {
+  showView("manager");
+  renderExamList();
 }
 
-// ================= XÓA ĐỀ =================
-function deleteExam(index){
-if(!confirm("Bạn chắc chắn muốn xóa đề?")) return;
+// =======================
+// TẠO ĐỀ
+// =======================
 
-let exams=JSON.parse(localStorage.getItem("exams"));
-exams.splice(index,1);
-localStorage.setItem("exams",JSON.stringify(exams));
+function createEmptyExam() {
+  const name = document.getElementById("newExamName").value.trim();
+  const creator = document.getElementById("creatorName").value.trim();
+  const desc = document.getElementById("examDescription").value.trim();
 
-loadExamSelect();
-loadExamList();
+  if (!name) return alert("Nhập tên đề!");
+
+  const exam = {
+    id: Date.now(),
+    name,
+    creator,
+    desc,
+    questions: []
+  };
+
+  exams.push(exam);
+  saveData();
+  renderExamList();
 }
 
-// ================= XEM & CHỈNH SỬA =================
-function viewExam(index){
-let exams=JSON.parse(localStorage.getItem("exams"));
-let exam=exams[index];
+function createExamFromBank() {
+  createEmptyExam();
+  const count = parseInt(document.getElementById("questionCount").value);
 
-let html=`<h3>${exam.name}</h3>`;
+  const exam = exams[exams.length - 1];
+  const shuffled = [...sampleQuestions].sort(() => 0.5 - Math.random());
+  exam.questions = shuffled.slice(0, count);
 
-exam.questions.forEach((q,i)=>{
-html+=`
-<div style="border:1px solid #ccc;padding:5px;margin:5px 0">
-<input value="${q.question}" 
-onchange="editQuestion(${index},${i},this.value)">
-<br>
-${q.answers.map((a,ai)=>`
-<input value="${a}" 
-onchange="editAnswer(${index},${i},${ai},this.value)">
-`).join("")}
-<br>
-Đáp án đúng:
-<select onchange="editCorrect(${index},${i},this.value)">
-${[0,1,2,3].map(n=>`
-<option value="${n}" ${q.correct==n?"selected":""}>${n+1}</option>
-`).join("")}
-</select>
-<button onclick="deleteQuestion(${index},${i})">Xóa câu</button>
-</div>
-`;
-});
-
-html+=`
-<h4>Thêm câu hỏi mới</h4>
-<input id="newQ" placeholder="Nội dung câu hỏi">
-<input id="a0" placeholder="Đáp án 1">
-<input id="a1" placeholder="Đáp án 2">
-<input id="a2" placeholder="Đáp án 3">
-<input id="a3" placeholder="Đáp án 4">
-<select id="newCorrect">
-<option value="0">Đáp án 1</option>
-<option value="1">Đáp án 2</option>
-<option value="2">Đáp án 3</option>
-<option value="3">Đáp án 4</option>
-</select>
-<button onclick="addQuestion(${index})">Thêm câu</button>
-<br><br>
-<button onclick="loadExamList()">Quay lại</button>
-`;
-
-document.getElementById("examList").innerHTML=html;
+  saveData();
+  renderExamList();
 }
 
-// ================= CHỈNH =================
-function editQuestion(examIndex,qIndex,value){
-let exams=JSON.parse(localStorage.getItem("exams"));
-exams[examIndex].questions[qIndex].question=value;
-localStorage.setItem("exams",JSON.stringify(exams));
+// =======================
+// DANH SÁCH ĐỀ
+// =======================
+
+function renderExamList() {
+  const container = document.getElementById("examList");
+  container.innerHTML = "";
+
+  if (exams.length === 0) {
+    container.innerHTML = `<div class="empty-state">Chưa có đề nào</div>`;
+    return;
+  }
+
+  exams.forEach(exam => {
+    container.innerHTML += `
+      <div class="exam-item">
+        <div class="exam-item-header">
+          <strong>${exam.name}</strong>
+          <div>
+            <button onclick="editExam(${exam.id})">Chỉnh sửa</button>
+            <button onclick="deleteExam(${exam.id})">Xóa</button>
+          </div>
+        </div>
+        <div class="meta-row">
+          <span class="tag">${exam.questions.length} câu</span>
+          <span class="tag">${exam.creator || "Chưa có người tạo"}</span>
+        </div>
+      </div>
+    `;
+  });
 }
 
-function editAnswer(examIndex,qIndex,aIndex,value){
-let exams=JSON.parse(localStorage.getItem("exams"));
-exams[examIndex].questions[qIndex].answers[aIndex]=value;
-localStorage.setItem("exams",JSON.stringify(exams));
+function deleteExam(id) {
+  exams = exams.filter(e => e.id !== id);
+  saveData();
+  renderExamList();
 }
 
-function editCorrect(examIndex,qIndex,value){
-let exams=JSON.parse(localStorage.getItem("exams"));
-exams[examIndex].questions[qIndex].correct=parseInt(value);
-localStorage.setItem("exams",JSON.stringify(exams));
+// =======================
+// CHỈNH SỬA ĐỀ
+// =======================
+
+function editExam(id) {
+  currentExamId = id;
+  currentExam = exams.find(e => e.id === id);
+
+  document.getElementById("editExamName").value = currentExam.name;
+  document.getElementById("editCreatorName").value = currentExam.creator;
+  document.getElementById("editExamDescription").value = currentExam.desc;
+
+  renderQuestions();
+  showView("editor");
 }
 
-// ================= THÊM CÂU =================
-function addQuestion(examIndex){
-let question=document.getElementById("newQ").value;
-let answers=[
-document.getElementById("a0").value,
-document.getElementById("a1").value,
-document.getElementById("a2").value,
-document.getElementById("a3").value
-];
-let correct=parseInt(document.getElementById("newCorrect").value);
-
-if(!question||answers.includes("")){
-alert("Nhập đầy đủ nội dung");
-return;
+function saveExamMeta() {
+  currentExam.name = document.getElementById("editExamName").value;
+  currentExam.creator = document.getElementById("editCreatorName").value;
+  currentExam.desc = document.getElementById("editExamDescription").value;
+  saveData();
+  alert("Đã lưu!");
 }
 
-let exams=JSON.parse(localStorage.getItem("exams"));
-exams[examIndex].questions.push({question,answers,correct});
-localStorage.setItem("exams",JSON.stringify(exams));
+function renderQuestions() {
+  const container = document.getElementById("questionList");
+  container.innerHTML = "";
+  document.getElementById("questionCounter").innerText =
+    currentExam.questions.length + " câu hỏi";
 
-viewExam(examIndex);
-loadExamSelect();
+  currentExam.questions.forEach((q, index) => {
+    container.innerHTML += `
+      <div class="question-item">
+        <div class="question-item-header">
+          <strong>Câu ${index + 1}</strong>
+          <button onclick="deleteQuestion(${index})">Xóa</button>
+        </div>
+        <p>${q.question}</p>
+      </div>
+    `;
+  });
 }
 
-// ================= XÓA CÂU =================
-function deleteQuestion(examIndex,qIndex){
-if(!confirm("Xóa câu này?")) return;
-
-let exams=JSON.parse(localStorage.getItem("exams"));
-exams[examIndex].questions.splice(qIndex,1);
-localStorage.setItem("exams",JSON.stringify(exams));
-
-viewExam(examIndex);
-loadExamSelect();
+function deleteQuestion(index) {
+  currentExam.questions.splice(index, 1);
+  saveData();
+  renderQuestions();
 }
 
-// ================= BẮT ĐẦU =================
-function startQuiz(){
-let exams=JSON.parse(localStorage.getItem("exams"));
-if(exams.length===0){alert("Chưa có đề!");return;}
+function addQuestionToCurrentExam() {
+  const q = document.getElementById("newQ").value.trim();
+  const answers = [
+    a0.value,
+    a1.value,
+    a2.value,
+    a3.value
+  ];
+  const correct = parseInt(document.getElementById("newCorrect").value);
 
-studentName=document.getElementById("studentName").value.trim();
-if(!studentName){alert("Nhập tên học sinh");return;}
+  if (!q) return alert("Nhập câu hỏi!");
 
-let index=document.getElementById("examSelect").value;
-currentExam=exams[index].questions;
-
-if(currentExam.length===0){
-alert("Đề này chưa có câu hỏi!");
-return;
+  currentExam.questions.push({ question: q, answers, correct });
+  saveData();
+  renderQuestions();
+  clearQuestionForm();
 }
 
-currentIndex=0;
-score=0;
-startTime=new Date();
-
-show("quiz");
-document.getElementById("displayName").innerText=studentName;
-loadQuestion();
+function clearQuestionForm() {
+  document.getElementById("newQ").value = "";
+  a0.value = "";
+  a1.value = "";
+  a2.value = "";
+  a3.value = "";
 }
 
-// ================= QUIZ =================
-function loadQuestion(){
-let q=currentExam[currentIndex];
-document.getElementById("questionText").innerText=q.question;
-document.getElementById("progressText").innerText=
-`${currentIndex+1}/${currentExam.length}`;
+// =======================
+// LÀM BÀI
+// =======================
 
-document.getElementById("progressBar").style.width=
-(currentIndex/currentExam.length*100)+"%";
+function startQuiz() {
+  const student = document.getElementById("studentName").value.trim();
+  const examId = document.getElementById("examSelect").value;
 
-let html="";
-q.answers.forEach((a,i)=>{
-html+=`<button class="answerBtn" onclick="selectAnswer(${i})">${a}</button>`;
-});
-document.getElementById("answers").innerHTML=html;
+  if (!student) return alert("Nhập tên học sinh!");
+
+  currentExam = exams.find(e => e.id == examId);
+  if (!currentExam || currentExam.questions.length === 0)
+    return alert("Đề chưa có câu hỏi!");
+
+  quizIndex = 0;
+  score = 0;
+  startTime = Date.now();
+
+  document.getElementById("displayName").innerText = student;
+  showView("quiz");
+  loadQuestion();
 }
 
-function selectAnswer(i){
-let q=currentExam[currentIndex];
-let buttons=document.querySelectorAll(".answerBtn");
+function loadQuestion() {
+  const q = currentExam.questions[quizIndex];
+  document.getElementById("questionNumber").innerText =
+    "Câu " + (quizIndex + 1);
+  document.getElementById("questionText").innerText = q.question;
 
-if(i===q.correct){
-score++;
-buttons[i].classList.add("correct");
-}else{
-buttons[i].classList.add("wrong");
-buttons[q.correct].classList.add("correct");
-}
-buttons.forEach(b=>b.disabled=true);
-}
+  const container = document.getElementById("answers");
+  container.innerHTML = "";
 
-function nextQuestion(){
-currentIndex++;
-if(currentIndex>=currentExam.length){
-showResult();
-}else{
-loadQuestion();
-}
+  q.answers.forEach((ans, i) => {
+    container.innerHTML += `
+      <button class="answerBtn" onclick="selectAnswer(${i})">${ans}</button>
+    `;
+  });
+
+  document.getElementById("nextBtn").disabled = true;
+  updateProgress();
 }
 
-// ================= KẾT QUẢ =================
-function showResult(){
-let time=Math.floor((new Date()-startTime)/1000);
-let finalScore=(score/currentExam.length*10).toFixed(1);
+function selectAnswer(i) {
+  const q = currentExam.questions[quizIndex];
+  const buttons = document.querySelectorAll(".answerBtn");
 
-let comment="";
-if(finalScore>=9) comment="Xuất sắc";
-else if(finalScore>=7) comment="Tốt";
-else if(finalScore>=5) comment="Cần cố gắng";
-else comment="Ôn lại thêm nhé";
+  buttons.forEach(btn => btn.disabled = true);
 
-document.getElementById("resultContent").innerHTML=`
-<p><b>Học sinh:</b> ${studentName}</p>
-<p><b>Số câu đúng:</b> ${score}/${currentExam.length}</p>
-<p><b>Điểm:</b> ${finalScore}/10</p>
-<p><b>Nhận xét:</b> ${comment}</p>
-<p><b>Thời gian:</b> ${time}s</p>
-`;
+  if (i === q.correct) {
+    buttons[i].classList.add("correct");
+    score++;
+  } else {
+    buttons[i].classList.add("wrong");
+    buttons[q.correct].classList.add("correct");
+  }
 
-saveResult(studentName,finalScore,time);
-show("result");
+  document.getElementById("nextBtn").disabled = false;
 }
 
-// ================= BXH =================
-function saveResult(name,score,time){
-let data=JSON.parse(localStorage.getItem("leaderboard"))||[];
-data.push({name,score:parseFloat(score),time});
-localStorage.setItem("leaderboard",JSON.stringify(data));
+function nextQuestion() {
+  quizIndex++;
+  if (quizIndex >= currentExam.questions.length) {
+    finishQuiz();
+  } else {
+    loadQuestion();
+  }
 }
 
-function showLeaderboard(){
-let data=JSON.parse(localStorage.getItem("leaderboard"))||[];
-data.sort((a,b)=>{
-if(b.score===a.score) return a.time-b.time;
-return b.score-a.score;
-});
-let html="";
-data.forEach(d=>{
-html+=`<div>${d.name} - ${d.score} điểm - ${d.time}s</div>`;
-});
-document.getElementById("leaderboardList").innerHTML=html;
-show("leaderboard");
+function updateProgress() {
+  const percent =
+    ((quizIndex) / currentExam.questions.length) * 100;
+  document.getElementById("progressBar").style.width = percent + "%";
+  document.getElementById("progressText").innerText =
+    quizIndex + "/" + currentExam.questions.length;
+  document.getElementById("progressPercent").innerText =
+    Math.round(percent) + "%";
 }
 
-function clearLeaderboard(){
-localStorage.removeItem("leaderboard");
-showLeaderboard();
+function finishQuiz() {
+  const time = Math.floor((Date.now() - startTime) / 1000);
+  const student = document.getElementById("studentName").value;
+
+  leaderboard.push({
+    name: student,
+    exam: currentExam.name,
+    score,
+    total: currentExam.questions.length,
+    time
+  });
+
+  leaderboard.sort((a, b) =>
+    b.score - a.score || a.time - b.time
+  );
+
+  saveData();
+
+  document.getElementById("resultContent").innerHTML = `
+    <div class="result-card">
+      <strong>Học sinh</strong>${student}
+    </div>
+    <div class="result-card">
+      <strong>Điểm</strong>${score}/${currentExam.questions.length}
+    </div>
+    <div class="result-card">
+      <strong>Thời gian</strong>${time}s
+    </div>
+  `;
+
+  showView("result");
 }
 
-// ================= UI =================
-function show(id){
-document.querySelectorAll(".card").forEach(c=>c.classList.add("hidden"));
-document.getElementById(id).classList.remove("hidden");
+// =======================
+// LEADERBOARD
+// =======================
+
+function showLeaderboard() {
+  showView("leaderboard");
+  const container = document.getElementById("leaderboardList");
+  container.innerHTML = "";
+
+  if (leaderboard.length === 0) {
+    container.innerHTML = `<div class="empty-state">Chưa có dữ liệu</div>`;
+    return;
+  }
+
+  leaderboard.forEach((item, i) => {
+    container.innerHTML += `
+      <div class="leaderboard-item">
+        <strong>#${i + 1} - ${item.name}</strong>
+        <div>${item.exam}</div>
+        <div>${item.score}/${item.total} - ${item.time}s</div>
+      </div>
+    `;
+  });
 }
 
-function goHome(){show("home");}
-function openManager(){show("manager");loadExamList();}
+function clearLeaderboard() {
+  leaderboard = [];
+  saveData();
+  showLeaderboard();
+}
+
+// =======================
+// SELECT TRANG CHÍNH
+// =======================
+
+function renderExamSelect() {
+  const select = document.getElementById("examSelect");
+  select.innerHTML = "";
+
+  exams.forEach(exam => {
+    select.innerHTML += `
+      <option value="${exam.id}">${exam.name}</option>
+    `;
+  });
+}
+
+renderExamSelect();
