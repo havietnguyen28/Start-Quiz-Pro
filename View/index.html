@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HKICO Quiz Pro</title>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Baloo+2:wght@700;800&display=swap" rel="stylesheet">
+  <!-- ✅ SỬA: style.css cùng thư mục với index.html (cả hai đều trong /View/) -->
+  <link rel="stylesheet" href="../View/style.css">
+</head>
+<body>
+
+<!-- ========== TRANG CHỦ ========== -->
+<div id="view-home" class="view active">
+  <div class="hero-bg">
+    <div class="hero-blob b1"></div>
+    <div class="hero-blob b2"></div>
+    <div class="hero-blob b3"></div>
+  </div>
+  <div class="home-wrap">
+    <div class="home-logo">
+      <span class="logo-icon">🎯</span>
+      <div>
+        <div class="logo-title">HKICO Quiz Pro</div>
+        <div class="logo-sub">Luyện thi thông minh</div>
+      </div>
+    </div>
+
+    <div class="home-card">
+      <h2 class="card-heading">Bắt đầu làm bài</h2>
+      <p class="card-desc">Nhập tên và chọn đề thi để bắt đầu!</p>
+
+      <div class="field-group">
+        <label class="field-label">👤 Họ và tên</label>
+        <input id="studentName" type="text" class="field-input" placeholder="Ví dụ: Nguyễn Minh Anh">
+      </div>
+
+      <div class="field-group">
+        <label class="field-label">📋 Chọn đề thi</label>
+        <select id="examSelect" class="field-input field-select">
+          <option value="">-- Đang tải đề... --</option>
+        </select>
+      </div>
+
+      <div id="homeExamInfo" class="exam-info-box hidden"></div>
+
+      <button class="btn-big btn-primary" onclick="startQuiz()">
+        <span>🚀</span> Bắt đầu làm bài
+      </button>
+
+      <div class="home-divider"><span>hoặc</span></div>
+
+      <div class="home-actions">
+        <button class="btn-outline" onclick="showLeaderboard()">🏆 Bảng xếp hạng</button>
+        <button class="btn-outline" onclick="showTeacherLogin()">🔐 Giáo viên</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== LÀM BÀI ========== -->
+<div id="view-quiz" class="view hidden">
+  <div class="quiz-header">
+    <button class="btn-back" onclick="confirmExit()">← Thoát</button>
+    <div class="quiz-header-info">
+      <div id="quizExamTitle" class="quiz-title-text">Đề thi</div>
+      <div id="quizStudentName" class="quiz-student-name"></div>
+    </div>
+    <div id="quizTimerBadge" class="timer-badge">⏱ <span id="timerDisplay">--:--</span></div>
+  </div>
+
+  <div class="quiz-progress-bar">
+    <div id="quizProgressFill" class="quiz-progress-fill"></div>
+  </div>
+
+  <div class="quiz-body">
+    <div class="question-counter" id="questionCounter">Câu 1 / 10</div>
+    <div class="question-text" id="questionText">Đang tải câu hỏi...</div>
+
+    <div id="answerOptions" class="answer-grid"></div>
+
+    <div class="quiz-nav">
+      <button id="btnPrev" class="btn-nav" onclick="prevQuestion()" disabled>← Câu trước</button>
+      <div class="dot-nav" id="dotNav"></div>
+      <button id="btnNext" class="btn-nav btn-nav-primary" onclick="nextQuestion()" disabled>Câu sau →</button>
+    </div>
+  </div>
+
+  <div class="quiz-submit-wrap">
+    <button id="btnSubmit" class="btn-big btn-success hidden" onclick="submitQuiz()">
+      ✅ Nộp bài
+    </button>
+  </div>
+</div>
+
+<!-- ========== KẾT QUẢ ========== -->
+<div id="view-result" class="view hidden">
+  <div class="result-wrap">
+    <div class="result-hero">
+      <div id="resultEmoji" class="result-emoji">🎉</div>
+      <div id="resultScore" class="result-score">10/10</div>
+      <div id="resultMsg" class="result-msg">Xuất sắc!</div>
+    </div>
+
+    <div class="result-stats">
+      <div class="stat-card stat-green">
+        <div class="stat-num" id="statCorrect">0</div>
+        <div class="stat-label">Câu đúng</div>
+      </div>
+      <div class="stat-card stat-red">
+        <div class="stat-num" id="statWrong">0</div>
+        <div class="stat-label">Câu sai</div>
+      </div>
+      <div class="stat-card stat-blue">
+        <div class="stat-num" id="statPercent">0%</div>
+        <div class="stat-label">Tỉ lệ đúng</div>
+      </div>
+      <div class="stat-card stat-purple">
+        <div class="stat-num" id="statTime">--</div>
+        <div class="stat-label">Thời gian</div>
+      </div>
+    </div>
+
+    <div id="reviewList" class="review-list"></div>
+
+    <div class="result-actions">
+      <button class="btn-big btn-primary" onclick="goHome()">🏠 Trang chủ</button>
+      <button class="btn-big btn-outline-dark" onclick="showLeaderboard()">🏆 Bảng xếp hạng</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== BẢNG XẾP HẠNG ========== -->
+<div id="view-leaderboard" class="view hidden">
+  <div class="page-wrap">
+    <div class="page-header">
+      <button class="btn-back" onclick="goHome()">← Quay lại</button>
+      <h2>🏆 Bảng xếp hạng</h2>
+    </div>
+
+    <div class="filter-row">
+      <select id="lbExamFilter" class="field-input field-select" onchange="loadLeaderboard()" style="max-width:280px">
+        <option value="">-- Tất cả đề --</option>
+      </select>
+      <button class="btn-danger-sm" onclick="clearLeaderboard()">🗑 Xóa tất cả</button>
+    </div>
+
+    <div id="leaderboardList" class="lb-list"></div>
+  </div>
+</div>
+
+<!-- ========== ĐĂNG NHẬP GIÁO VIÊN ========== -->
+<div id="view-teacherLogin" class="view hidden">
+  <div class="center-wrap">
+    <div class="login-card">
+      <div class="login-icon">🔐</div>
+      <h2>Đăng nhập giáo viên</h2>
+      <p class="card-desc">Đăng nhập bằng tài khoản Firebase</p>
+
+      <div class="field-group">
+        <label class="field-label">Email</label>
+        <input id="teacherEmail" type="email" class="field-input" placeholder="teacher@gmail.com">
+      </div>
+
+      <div class="field-group">
+        <label class="field-label">Mật khẩu</label>
+        <input id="teacherPassword" type="password" class="field-input" placeholder="Nhập mật khẩu..." onkeydown="if(event.key==='Enter') loginTeacher()">
+      </div>
+
+      <button class="btn-big btn-primary" onclick="loginTeacher()">Đăng nhập</button>
+      <button class="btn-ghost-sm" onclick="goHome()">Quay lại trang chủ</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== QUẢN LÝ ĐỀ THI ========== -->
+<div id="view-manager" class="view hidden">
+  <div class="manager-layout">
+
+    <div class="manager-sidebar" id="managerSidebar">
+      <div class="sidebar-logo">🎯 Quiz Pro</div>
+      <nav class="sidebar-nav">
+        <a class="nav-item active" onclick="managerTab('exams')" id="tab-exams">📋 Danh sách đề</a>
+        <a class="nav-item" onclick="managerTab('create')" id="tab-create">➕ Tạo đề mới</a>
+        <a class="nav-item" onclick="managerTab('submissions')" id="tab-submissions">📊 Kết quả học sinh</a>
+      </nav>
+      <div class="sidebar-footer">
+        <button class="btn-ghost-sm" onclick="logoutTeacher()">🚪 Đăng xuất</button>
+      </div>
+    </div>
+
+    <!-- ✅ THÊM: Nút mở sidebar trên mobile -->
+    <button class="sidebar-toggle" id="sidebarToggle" onclick="toggleSidebar()">☰</button>
+
+    <div class="manager-main">
+
+      <!-- Tab: Danh sách đề -->
+      <div id="panel-exams" class="manager-panel active">
+        <div class="panel-header">
+          <h2>📋 Danh sách đề thi</h2>
+          <button class="btn-primary-sm" onclick="managerTab('create')">+ Tạo đề mới</button>
+        </div>
+        <div id="examList" class="exam-grid"></div>
+      </div>
+
+      <!-- Tab: Tạo đề -->
+      <div id="panel-create" class="manager-panel hidden">
+        <div class="panel-header">
+          <h2>➕ Tạo đề mới</h2>
+        </div>
+        <div class="create-form">
+          <div class="form-row">
+            <div class="field-group">
+              <label class="field-label">Tên đề thi *</label>
+              <input id="newExamName" type="text" class="field-input" placeholder="VD: Ôn tập Scratch lớp 5">
+            </div>
+            <div class="field-group">
+              <label class="field-label">Người tạo</label>
+              <input id="creatorName" type="text" class="field-input" placeholder="VD: GV Nguyễn Văn A">
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label">Mô tả</label>
+            <textarea id="examDescription" class="field-input field-textarea" rows="3" placeholder="Mô tả nội dung đề thi..."></textarea>
+          </div>
+          <div class="form-row">
+            <div class="field-group">
+              <label class="field-label">Số câu từ bộ câu hỏi mẫu</label>
+              <input id="questionCount" type="number" class="field-input" min="1" max="10" value="5">
+            </div>
+            <div class="field-group" style="justify-content:flex-end">
+              <div class="help-text">💡 Tạo đề trống rồi nhập tay, hoặc dùng câu mẫu để chỉnh sửa nhanh</div>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button class="btn-primary-sm" onclick="createEmptyExam()">📝 Tạo đề trống</button>
+            <button class="btn-secondary-sm" onclick="createExamFromBank()">🎲 Tạo từ câu mẫu</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: Kết quả học sinh -->
+      <div id="panel-submissions" class="manager-panel hidden">
+        <div class="panel-header">
+          <h2>📊 Kết quả học sinh</h2>
+          <button class="btn-danger-sm" onclick="clearAllSubmissions()">🗑 Xóa tất cả</button>
+        </div>
+        <div id="submissionList" class="lb-list"></div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ========== EDITOR CÂU HỎI ========== -->
+<div id="view-editor" class="view hidden">
+  <div class="editor-layout">
+    <div class="editor-topbar">
+      <button class="btn-back" onclick="openManager()">← Danh sách đề</button>
+      <div>
+        <div id="editorExamTitle" class="editor-title">Chỉnh sửa đề</div>
+        <div id="editorQuestionCount" class="editor-sub">0 câu hỏi</div>
+      </div>
+      <button class="btn-primary-sm" onclick="saveExamMeta()">💾 Lưu thông tin</button>
+    </div>
+
+    <div class="editor-body">
+      <!-- Cột trái: thông tin đề + thêm câu -->
+      <div class="editor-sidebar">
+        <div class="editor-section">
+          <h3 class="section-heading">📋 Thông tin đề</h3>
+          <div class="field-group">
+            <label class="field-label">Tên đề</label>
+            <input id="editExamName" type="text" class="field-input">
+          </div>
+          <div class="field-group">
+            <label class="field-label">Người tạo</label>
+            <input id="editCreatorName" type="text" class="field-input">
+          </div>
+          <div class="field-group">
+            <label class="field-label">Mô tả</label>
+            <textarea id="editExamDescription" class="field-input field-textarea" rows="3"></textarea>
+          </div>
+          <button class="btn-primary-sm w-full" onclick="saveExamMeta()">💾 Lưu thông tin</button>
+        </div>
+
+        <div class="editor-section">
+          <h3 class="section-heading">➕ Thêm câu hỏi</h3>
+          <div class="field-group">
+            <label class="field-label">Nội dung câu hỏi</label>
+            <textarea id="newQ" class="field-input field-textarea" rows="3" placeholder="Nhập câu hỏi tại đây..."></textarea>
+          </div>
+          <div class="answer-input-grid">
+            <input id="a0" class="field-input ans-input" placeholder="① Đáp án 1">
+            <input id="a1" class="field-input ans-input" placeholder="② Đáp án 2">
+            <input id="a2" class="field-input ans-input" placeholder="③ Đáp án 3">
+            <input id="a3" class="field-input ans-input" placeholder="④ Đáp án 4">
+          </div>
+          <div class="field-group">
+            <label class="field-label">Đáp án đúng</label>
+            <select id="newCorrect" class="field-input field-select">
+              <option value="0">① Đáp án 1</option>
+              <option value="1">② Đáp án 2</option>
+              <option value="2">③ Đáp án 3</option>
+              <option value="3">④ Đáp án 4</option>
+            </select>
+          </div>
+          <div class="form-actions">
+            <button class="btn-primary-sm w-full" onclick="addQuestionToCurrentExam()">➕ Thêm câu hỏi</button>
+            <button class="btn-secondary-sm w-full" onclick="appendSampleQuestion()">🎲 Thêm câu mẫu</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Cột phải: danh sách câu hỏi -->
+      <div class="editor-questions">
+        <h3 class="section-heading">❓ Câu hỏi trong đề</h3>
+        <div id="questionList" class="question-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast" class="toast hidden"></div>
+
+<!-- ✅ SỬA: đường dẫn đúng từ /View/ lên thư mục gốc rồi vào /JavaScript/ -->
+<script type="module" src="../JavaScript/script.js"></script>
+</body>
+</html>
