@@ -1,0 +1,114 @@
+mutation CreateDemoData @transaction @auth(level: USER, insecureReason: "This is seed data and should only be run by authenticated users to populate the database.") {
+  user_insertMany(data: [
+    {
+      id: "00000000-0000-4000-8000-000000000001",
+      displayName: "Alice Smith",
+      email: "alice.smith@example.com",
+      createdAt: "2023-01-01T10:00:00Z"
+    },
+    {
+      id: "00000000-0000-4000-8000-000000000002",
+      displayName: "Bob Johnson",
+      email: "bob.johnson@example.com",
+      createdAt: "2023-01-02T11:00:00Z"
+    }
+  ])
+  movie_insertMany(data: [
+    {
+      id: "00000000-0000-4000-8000-000000000011",
+      title: "The Great Adventure",
+      releaseYear: 2022,
+      createdAt: "2023-01-03T12:00:00Z",
+      genres: ["Adventure", "Action"]
+    },
+    {
+      id: "00000000-0000-4000-8000-000000000012",
+      title: "Mystery of the Old House",
+      releaseYear: 2023,
+      createdAt: "2023-01-04T13:00:00Z",
+      genres: ["Mystery", "Thriller"]
+    }
+  ])
+  movieList_insertMany(data: [
+    {
+      id: "00000000-0000-4000-8000-000000000021",
+      userId: "00000000-0000-4000-8000-000000000001",
+      name: "Alice's Favorites",
+      isPublic: true,
+      createdAt: "2023-01-05T14:00:00Z",
+      updatedAt: "2023-01-05T14:00:00Z"
+    },
+    {
+      id: "00000000-0000-4000-8000-000000000022",
+      userId: "00000000-0000-4000-8000-000000000002",
+      name: "Bob's Watchlist",
+      isPublic: false,
+      createdAt: "2023-01-06T15:00:00Z",
+      updatedAt: "2023-01-06T15:00:00Z"
+    }
+  ])
+  movieListEntry_insertMany(data: [
+    {
+      movieListId: "00000000-0000-4000-8000-000000000021",
+      movieId: "00000000-0000-4000-8000-000000000011",
+      position: 1
+    },
+    {
+      movieListId: "00000000-0000-4000-8000-000000000021",
+      movieId: "00000000-0000-4000-8000-000000000012",
+      position: 2
+    },
+    {
+      movieListId: "00000000-0000-4000-8000-000000000022",
+      movieId: "00000000-0000-4000-8000-000000000011",
+      position: 1
+    }
+  ])
+  watch_insertMany(data: [
+    {
+      id: "00000000-0000-4000-8000-000000000031",
+      userId: "00000000-0000-4000-8000-000000000001",
+      movieId: "00000000-0000-4000-8000-000000000011",
+      watchDate: "2023-01-07",
+      createdAt: "2023-01-07T16:00:00Z"
+    },
+    {
+      id: "00000000-0000-4000-8000-000000000032",
+      userId: "00000000-0000-4000-8000-000000000002",
+      movieId: "00000000-0000-4000-8000-000000000012",
+      watchDate: "2023-01-08",
+      createdAt: "2023-01-08T17:00:00Z"
+    }
+  ])
+  review_insertMany(data: [
+    {
+      id: "00000000-0000-4000-8000-000000000041",
+      userId: "00000000-0000-4000-8000-000000000001",
+      movieId: "00000000-0000-4000-8000-000000000011",
+      watchId: "00000000-0000-4000-8000-000000000031",
+      rating: 5,
+      isPublic: true,
+      reviewText: "Fantastic adventure, loved every minute!",
+      createdAt: "2023-01-09T18:00:00Z",
+      updatedAt: "2023-01-09T18:00:00Z"
+    },
+    {
+      id: "00000000-0000-4000-8000-000000000042",
+      userId: "00000000-0000-4000-8000-000000000002",
+      movieId: "00000000-0000-4000-8000-000000000012",
+      watchId: "00000000-0000-4000-8000-000000000032",
+      rating: 4,
+      isPublic: false,
+      reviewText: "A bit slow at times, but a compelling mystery.",
+      createdAt: "2023-01-10T19:00:00Z",
+      updatedAt: "2023-01-10T19:00:00Z"
+    }
+  ])
+  follow_insertMany(data: [
+    {
+      followerId: "00000000-0000-4000-8000-000000000001",
+      followingId: "00000000-0000-4000-8000-000000000002",
+      createdAt: "2023-01-11T20:00:00Z"
+    }
+  ])
+}

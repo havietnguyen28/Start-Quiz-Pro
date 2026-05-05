@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isLoggedIn() {
+      return request.auth != null;
+    }
+
+    // ========================
+    // EXAMS
+    // ========================
+    match /exams/{examId} {
+      allow read: if true;
+      allow create, update, delete: if isLoggedIn();
+
+      match /questions/{questionId} {
+        allow read: if true;
+        allow create, update, delete: if isLoggedIn();
+      }
+    }
+
+    // ========================
+    // STUDENTS
+    // ========================
+    match /students/{studentId} {
+      allow create: if true;
+      allow read: if isLoggedIn();
+      allow update, delete: if false;
+    }
+
+    // ========================
+    // SUBMISSIONS
+    // ========================
+    match /submissions/{submissionId} {
+      allow create: if true
+        && request.resource.data.score is number
+        && request.resource.data.examId is string
+        && request.resource.data.fullName is string;
+
+      allow read: if isLoggedIn();
+      allow update, delete: if false;
+    }
+  }
+}
