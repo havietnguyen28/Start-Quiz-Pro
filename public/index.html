@@ -95,6 +95,11 @@
 
 <!-- ========== KẾT QUẢ ========== -->
 <div id="view-result" class="view hidden">
+  <div class="result-actions">
+  <button class="btn-big btn-primary" onclick="goHome()">🏠 Trang chủ</button>
+  <button class="btn-big btn-outline-dark" onclick="showLeaderboard()">🏆 Bảng xếp hạng</button>
+  <button class="btn-big btn-outline-dark" onclick="exportResultExcel()">📥 Xuất kết quả Excel</button>
+</div>
   <div class="result-wrap">
     <div class="result-hero">
       <div id="resultEmoji" class="result-emoji">🎉</div>
@@ -138,17 +143,53 @@
       <h2>🏆 Bảng xếp hạng</h2>
     </div>
 
-    <div class="filter-row">
-      <select id="lbExamFilter" class="field-input field-select" onchange="loadLeaderboard()" style="max-width:280px">
-        <option value="">-- Tất cả đề --</option>
-      </select>
-      <button class="btn-danger-sm" onclick="clearLeaderboard()">🗑 Xóa tất cả</button>
+    <!-- Thống kê tổng quan -->
+    <div class="lb-stats-row" id="lbStatsRow" style="display:none">
+      <div class="lb-stat-card">
+        <div class="lb-stat-num" id="lbStatTotal">0</div>
+        <div class="lb-stat-label">Học sinh</div>
+      </div>
+      <div class="lb-stat-card">
+        <div class="lb-stat-num" id="lbStatAvg">0%</div>
+        <div class="lb-stat-label">Điểm TB</div>
+      </div>
+      <div class="lb-stat-card">
+        <div class="lb-stat-num" id="lbStatHigh">0%</div>
+        <div class="lb-stat-label">Cao nhất</div>
+      </div>
+      <div class="lb-stat-card">
+        <div class="lb-stat-num" id="lbStatPass">0</div>
+        <div class="lb-stat-label">Đạt (≥50%)</div>
+      </div>
     </div>
 
-    <div id="leaderboardList" class="lb-list"></div>
+   <div class="lb-toolbar">
+  <select id="lbExamFilter" class="field-input field-select"
+    onchange="applyLeaderboardFilters()" style="max-width:260px">
+    <option value="">-- Tất cả đề --</option>
+  </select>
+  <div class="lb-toolbar-right">
+    <select id="lbSortBy" class="field-input field-select"
+      onchange="applyLeaderboardFilters()" style="max-width:160px">
+      <option value="score">Sắp xếp: Điểm cao</option>
+      <option value="time">Sắp xếp: Nhanh nhất</option>
+      <option value="name">Sắp xếp: Tên A-Z</option>
+      <option value="date">Sắp xếp: Mới nhất</option>
+    </select>
+    <button class="btn-primary-sm" onclick="exportLeaderboardExcel()">📥 Xuất Excel</button>
+    <button class="btn-danger-sm" onclick="clearLeaderboard()">🗑 Xóa tất cả</button>
   </div>
 </div>
 
+<div class="field-group" style="margin-bottom:12px">
+  <input id="lbSearch" type="text" class="field-input"
+    placeholder="🔍 Tìm tên học sinh..."
+    oninput="applyLeaderboardFilters()" style="max-width:320px">
+</div>
+
+<div id="leaderboardList" class="lb-list"></div>
+</div>
+</div>
 <!-- ========== ĐĂNG NHẬP GIÁO VIÊN ========== -->
 <div id="view-teacherLogin" class="view hidden">
   <div class="center-wrap">
@@ -211,6 +252,10 @@
         <div class="create-form">
           <div class="form-row">
             <div class="field-group">
+              <label class="field-label">⏱ Thời gian làm bài (phút)</label>
+                 <input id="examDuration" type="number" class="field-input" min="1" max="180" value="15" placeholder="VD: 15">
+                </div>
+            <div class="field-group">
               <label class="field-label">Tên đề thi *</label>
               <input id="newExamName" type="text" class="field-input" placeholder="VD: Ôn tập Scratch lớp 5">
             </div>
@@ -240,13 +285,70 @@
       </div>
 
       <!-- Tab: Kết quả học sinh -->
-      <div id="panel-submissions" class="manager-panel hidden">
-        <div class="panel-header">
-          <h2>📊 Kết quả học sinh</h2>
-          <button class="btn-danger-sm" onclick="clearAllSubmissions()">🗑 Xóa tất cả</button>
-        </div>
-        <div id="submissionList" class="lb-list"></div>
-      </div>
+<div id="panel-submissions" class="manager-panel hidden">
+  <div class="panel-header">
+    <h2>📊 Kết quả học sinh</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn-primary-sm" onclick="exportSubmissionsExcel()">📥 Xuất Excel</button>
+      <button class="btn-danger-sm" onclick="clearAllSubmissions()">🗑 Xóa tất cả</button>
+    </div>
+  </div>
+
+  <!-- Thống kê tổng quan -->
+  <div class="teacher-stats-row" id="teacherStatsRow" style="display:none">
+    <div class="teacher-stat-card tsc-blue">
+      <div class="tsc-num" id="tscTotal">0</div>
+      <div class="tsc-label">Lượt nộp</div>
+    </div>
+    <div class="teacher-stat-card tsc-green">
+      <div class="tsc-num" id="tscPass">0</div>
+      <div class="tsc-label">Đạt (≥50%)</div>
+    </div>
+    <div class="teacher-stat-card tsc-orange">
+      <div class="tsc-num" id="tscAvg">0%</div>
+      <div class="tsc-label">Điểm TB</div>
+    </div>
+    <div class="teacher-stat-card tsc-purple">
+      <div class="tsc-num" id="tscHigh">0%</div>
+      <div class="tsc-label">Cao nhất</div>
+    </div>
+  </div>
+
+  <!-- Bộ lọc -->
+  <div class="sub-toolbar">
+    <select id="subExamFilter" class="field-input field-select" onchange="applySubmissionFilters()" style="max-width:260px">
+      <option value="">-- Tất cả đề --</option>
+    </select>
+    <select id="subSortBy" class="field-input field-select" onchange="applySubmissionFilters()" style="max-width:180px">
+      <option value="date">Mới nhất</option>
+      <option value="score">Điểm cao nhất</option>
+      <option value="time">Nhanh nhất</option>
+      <option value="name">Tên A-Z</option>
+    </select>
+    <input id="subSearch" type="text" class="field-input" placeholder="🔍 Tìm tên học sinh..." oninput="applySubmissionFilters()" style="max-width:240px">
+  </div>
+
+  <!-- Bảng kết quả -->
+  <div class="sub-table-wrap">
+    <table class="sub-table" id="submissionTable">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Học sinh</th>
+          <th>Đề thi</th>
+          <th>Mã đề</th>
+          <th>Điểm</th>
+          <th>Tỉ lệ</th>
+          <th>Xếp loại</th>
+          <th>Thời gian</th>
+          <th>Ngày nộp</th>
+        </tr>
+      </thead>
+      <tbody id="submissionList"></tbody>
+    </table>
+    <div id="subEmpty" class="empty-state" style="display:none">📊 Chưa có kết quả nào.</div>
+  </div>
+</div>
 
     </div>
   </div>
@@ -281,6 +383,10 @@
             <label class="field-label">Mô tả</label>
             <textarea id="editExamDescription" class="field-input field-textarea" rows="3"></textarea>
           </div>
+          <div class="field-group">
+            <label class="field-label">⏱ Thời gian (phút)</label>
+             <input id="editExamDuration" type="number" class="field-input" min="1" max="180" placeholder="VD: 15">
+            </div>
           <button class="btn-primary-sm w-full" onclick="saveExamMeta()">💾 Lưu thông tin</button>
         </div>
 
@@ -325,6 +431,6 @@
 <div id="toast" class="toast hidden"></div>
 
 <!-- ✅ SỬA: đường dẫn đúng từ /View/ lên thư mục gốc rồi vào /JavaScript/ -->
-<script src="./script.js"></script>
+<script type="module" src="./script.js"></script>
 </body>
 </html>
