@@ -29,6 +29,12 @@ function toast(msg, dur = 2500) {
   t._timer = setTimeout(() => t.classList.add("hidden"), dur);
 }
 
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[char]);
+}
+
 // =====================
 // HOME
 // =====================
@@ -43,7 +49,7 @@ async function renderExamSelect() {
     }
     snap.forEach(d => {
       const data = d.data();
-      select.innerHTML += `<option value="${d.id}">${data.title || d.id}</option>`;
+      select.add(new Option(data.title || d.id, d.id));
     });
 
     // fill leaderboard filter too
@@ -51,7 +57,7 @@ async function renderExamSelect() {
     if (lbFilter) {
       lbFilter.innerHTML = `<option value="">-- Tất cả đề --</option>`;
       snap.forEach(d => {
-        lbFilter.innerHTML += `<option value="${d.id}">${d.data().title || d.id}</option>`;
+        lbFilter.add(new Option(d.data().title || d.id, d.id));
       });
     }
   } catch (e) {
@@ -66,12 +72,29 @@ async function renderHomeExamInfo(examId) {
   if (!snap.exists()) { box.classList.add("hidden"); return; }
   const d = snap.data();
   const qSnap = await getDocs(collection(db, "exams", examId, "questions"));
-  box.innerHTML = `📋 <b>${d.title}</b>${d.creator ? " — " + d.creator : ""}<br>${d.description ? d.description + "<br>" : ""}<span>📝 ${qSnap.size} câu hỏi</span>`;
+  box.innerHTML = `📋 <b>${escapeHtml(d.title)}</b>${d.creator ? " — " + escapeHtml(d.creator) : ""}<br>${d.description ? escapeHtml(d.description) + "<br>" : ""}<span>📝 ${qSnap.size} câu hỏi${Number(d.timeLimitMinutes) > 0 ? ` · ⏱ ${Number(d.timeLimitMinutes)} phút` : ""}</span>`;
   box.classList.remove("hidden");
 }
 
+let quizMode = "practice";
+window.setQuizMode = function (mode) {
+  quizMode = mode === "test" ? "test" : "practice";
+  document.getElementById("mode-practice")?.classList.toggle("selected", quizMode === "practice");
+  document.getElementById("mode-test")?.classList.toggle("selected", quizMode === "test");
+};
+
 document.addEventListener("DOMContentLoaded", () => {
-  renderExamSelect();
+  renderExamSelect().then(async () => {
+    const params = new URLSearchParams(window.location.search);
+    const linkedExamId = params.get("quiz");
+    const select = document.getElementById("examSelect");
+    if (linkedExamId && [...select.options].some(option => option.value === linkedExamId)) {
+      select.value = linkedExamId;
+      await renderHomeExamInfo(linkedExamId);
+      document.getElementById("studentName").focus();
+    }
+    if (params.get("mode") === "test") window.setQuizMode("test");
+  });
   document.getElementById("examSelect").addEventListener("change", e => renderHomeExamInfo(e.target.value));
 });
 
@@ -128,6 +151,8 @@ let currentIndex = 0;
 let userAnswers = [];
 let quizStartTime = null;
 let timerInterval = null;
+let quizTimeLimitSeconds = 0;
+let quizSubmitting = false;
 
 window.startQuiz = async function () {
   const name = document.getElementById("studentName").value.trim();
@@ -147,9 +172,12 @@ window.startQuiz = async function () {
   userAnswers = new Array(quizQuestions.length).fill(null);
 
   const examSnap = await getDoc(doc(db, "exams", examId));
-  document.getElementById("quizExamTitle").textContent = examSnap.exists() ? examSnap.data().title : "Đề thi";
+  const examData = examSnap.exists() ? examSnap.data() : {};
+  document.getElementById("quizExamTitle").textContent = examData.title || "Bài học";
   document.getElementById("quizStudentName").textContent = "👤 " + name;
 
+  quizTimeLimitSeconds = Math.max(0, Number(examData.timeLimitMinutes) || 0) * 60;
+  quizSubmitting = false;
   quizStartTime = Date.now();
   startTimer();
 
@@ -162,9 +190,16 @@ function startTimer() {
   clearInterval(timerInterval);
   timerInterval = setInterval(() => {
     const elapsed = Math.floor((Date.now() - quizStartTime) / 1000);
-    const m = String(Math.floor(elapsed / 60)).padStart(2, "0");
-    const s = String(elapsed % 60).padStart(2, "0");
+    const remaining = quizTimeLimitSeconds ? Math.max(0, quizTimeLimitSeconds - elapsed) : elapsed;
+    const m = String(Math.floor(remaining / 60)).padStart(2, "0");
+    const s = String(remaining % 60).padStart(2, "0");
     document.getElementById("timerDisplay").textContent = `${m}:${s}`;
+    document.getElementById("quizTimerBadge").classList.toggle("timer-warning", Boolean(quizTimeLimitSeconds && remaining <= 60));
+    if (quizTimeLimitSeconds && remaining === 0) {
+      clearInterval(timerInterval);
+      toast("⏱️ Đã hết giờ — bài làm đang được nộp.");
+      window.submitQuiz();
+    }
   }, 1000);
 }
 
@@ -183,13 +218,22 @@ function renderQuestion() {
   q.options.forEach((opt, i) => {
     const btn = document.createElement("button");
     btn.className = "answer-btn";
-    btn.innerHTML = `<span class="ans-letter">${letters[i]}</span><span>${opt}</span>`;
+    const letter = document.createElement("span");
+    letter.className = "ans-letter";
+    letter.textContent = letters[i] || String(i + 1);
+    const label = document.createElement("span");
+    label.textContent = opt;
+    btn.append(letter, label);
 
     const answered = userAnswers[currentIndex] !== null;
     if (answered) {
       btn.disabled = true;
-      if (i === q.correctAnswer) btn.classList.add("correct");
-      else if (i === userAnswers[currentIndex]) btn.classList.add("wrong");
+      if (quizMode === "practice") {
+        if (i === q.correctAnswer) btn.classList.add("correct");
+        else if (i === userAnswers[currentIndex]) btn.classList.add("wrong");
+      } else if (i === userAnswers[currentIndex]) {
+        btn.classList.add("selected");
+      }
     } else {
       btn.onclick = () => selectAnswer(i);
     }
@@ -217,8 +261,12 @@ function selectAnswer(i) {
   btns.forEach((btn, idx) => {
     btn.disabled = true;
     btn.onclick = null;
-    if (idx === q.correctAnswer) btn.classList.add("correct");
-    else if (idx === i) btn.classList.add("wrong");
+    if (quizMode === "practice") {
+      if (idx === q.correctAnswer) btn.classList.add("correct");
+      else if (idx === i) btn.classList.add("wrong");
+    } else if (idx === i) {
+      btn.classList.add("selected");
+    }
   });
   document.getElementById("btnNext").disabled = false;
 
@@ -260,6 +308,8 @@ window.confirmExit = function () {
 };
 
 window.submitQuiz = async function () {
+  if (quizSubmitting || !quizQuestions.length) return;
+  quizSubmitting = true;
   clearInterval(timerInterval);
   const elapsed = Math.floor((Date.now() - quizStartTime) / 1000);
   const name = document.getElementById("studentName").value.trim();
@@ -299,11 +349,12 @@ window.submitQuiz = async function () {
     const correctAns = q.options[q.correctAnswer];
     return `
       <div class="review-item">
-        <div class="review-item-q">Câu ${i + 1}: ${q.content}</div>
+        <div class="review-item-q">Câu ${i + 1}: ${escapeHtml(q.content)}</div>
         <div class="review-item-ans ${correct ? "correct" : "wrong"}">
-          ${correct ? "✅" : "❌"} Bạn chọn: ${userAns}
-          ${!correct ? ` — Đáp án đúng: ${correctAns}` : ""}
+          ${correct ? "✅" : "❌"} Bạn chọn: ${escapeHtml(userAns)}
+          ${!correct ? ` — Đáp án đúng: ${escapeHtml(correctAns)}` : ""}
         </div>
+        ${q.explanation ? `<div class="review-item-explanation">${escapeHtml(q.explanation)}</div>` : ""}
       </div>
     `;
   }).join("");
@@ -346,7 +397,7 @@ window.loadLeaderboard = async function () {
       <div class="lb-item">
         <div class="lb-rank ${rankClass}">${rankIcon}</div>
         <div class="lb-info">
-          <div class="lb-name">${item.fullName}</div>
+          <div class="lb-name">${escapeHtml(item.fullName)}</div>
           <div class="lb-meta">${pct}% ${time ? "· " + time : ""} ${dateStr ? "· " + dateStr : ""}</div>
         </div>
         <div class="lb-score">${item.score}/${item.totalScore}</div>
@@ -386,17 +437,21 @@ async function renderExamList() {
   for (const docSnap of snap.docs) {
     const d = docSnap.data();
     const qSnap = await getDocs(collection(db, "exams", docSnap.id, "questions"));
+    const examId = escapeHtml(docSnap.id);
+    const title = escapeHtml(d.title || "Đề chưa đặt tên");
     html += `
       <div class="exam-card">
-        <div class="exam-card-title">${d.title || "Đề chưa đặt tên"}</div>
-        <div class="exam-card-meta">👤 ${d.creator || "Ẩn danh"}</div>
-        ${d.description ? `<div class="exam-card-meta">${d.description}</div>` : ""}
+        <div class="exam-card-title">${title}</div>
+        <div class="exam-card-meta">👤 ${escapeHtml(d.creator || "Ẩn danh")}</div>
+        ${d.description ? `<div class="exam-card-meta">${escapeHtml(d.description)}</div>` : ""}
         <div class="exam-card-tags">
           <span class="tag">📝 ${qSnap.size} câu</span>
+          ${Number(d.timeLimitMinutes) > 0 ? `<span class="tag">⏱ ${Number(d.timeLimitMinutes)} phút</span>` : ""}
         </div>
         <div class="exam-card-actions">
-          <button class="btn-primary-sm" onclick="openEditor('${docSnap.id}')">✏️ Chỉnh sửa</button>
-          <button class="btn-danger-sm" onclick="deleteExam('${docSnap.id}')">🗑 Xóa</button>
+          <button class="btn-primary-sm" onclick="openEditor('${examId}')">✏️ Chỉnh sửa</button>
+          <button class="btn-secondary-sm" onclick="shareQuiz('${examId}')">🔗 Chia sẻ</button>
+          <button class="btn-danger-sm" onclick="deleteExam('${examId}')">🗑 Xóa</button>
         </div>
       </div>
     `;
@@ -409,7 +464,8 @@ window.createEmptyExam = async function () {
   if (!title) { toast("⚠️ Nhập tên đề!"); return; }
   const creator = document.getElementById("creatorName").value.trim();
   const description = document.getElementById("examDescription").value.trim();
-  const ref = await addDoc(collection(db, "exams"), { title, creator: creator || "Ẩn danh", description, createdAt: serverTimestamp() });
+  const timeLimitMinutes = Math.max(0, Math.min(240, Number(document.getElementById("newExamTimeLimit").value) || 0));
+  const ref = await addDoc(collection(db, "exams"), { title, creator: creator || "Ẩn danh", description, timeLimitMinutes, createdAt: serverTimestamp() });
   clearCreateForm();
   toast("✅ Đã tạo đề!");
   openEditor(ref.id);
@@ -421,7 +477,8 @@ window.createExamFromBank = async function () {
   const creator = document.getElementById("creatorName").value.trim();
   const description = document.getElementById("examDescription").value.trim();
   const count = parseInt(document.getElementById("questionCount").value) || 5;
-  const ref = await addDoc(collection(db, "exams"), { title, creator: creator || "Ẩn danh", description, createdAt: serverTimestamp() });
+  const timeLimitMinutes = Math.max(0, Math.min(240, Number(document.getElementById("newExamTimeLimit").value) || 0));
+  const ref = await addDoc(collection(db, "exams"), { title, creator: creator || "Ẩn danh", description, timeLimitMinutes, createdAt: serverTimestamp() });
 
   const bank = [
     { content: "Phần mềm nào dùng để lập trình kéo thả cho trẻ em?", options: ["Scratch", "Word", "Excel", "Paint"], correctAnswer: 0 },
@@ -445,7 +502,20 @@ window.createExamFromBank = async function () {
 function clearCreateForm() {
   ["newExamName", "creatorName", "examDescription"].forEach(id => document.getElementById(id).value = "");
   document.getElementById("questionCount").value = "5";
+  document.getElementById("newExamTimeLimit").value = "0";
 }
+
+window.shareQuiz = async function (examId) {
+  const url = new URL("./", window.location.href);
+  url.searchParams.set("quiz", examId);
+  url.searchParams.set("mode", "practice");
+  try {
+    await navigator.clipboard.writeText(url.href);
+    toast("🔗 Đã sao chép link bài học!");
+  } catch {
+    window.prompt("Sao chép liên kết bài học này:", url.href);
+  }
+};
 
 window.deleteExam = async function (examId) {
   if (!confirm("Xóa đề này và toàn bộ câu hỏi?")) return;
@@ -484,8 +554,8 @@ async function renderSubmissions() {
     return `
       <div class="sub-item">
         <div class="sub-info">
-          <div class="sub-name">👤 ${item.fullName}</div>
-          <div class="sub-meta">📋 ${examSnaps[item.examId] || item.examId} · ⏱ ${timeStr} · ${dateStr}</div>
+          <div class="sub-name">👤 ${escapeHtml(item.fullName)}</div>
+          <div class="sub-meta">📋 ${escapeHtml(examSnaps[item.examId] || item.examId)} · ⏱ ${timeStr} · ${escapeHtml(dateStr)}</div>
         </div>
         <div class="sub-score ${scoreClass}">${item.score}/${item.totalScore} <span style="font-size:14px;color:var(--text-2)">(${pct}%)</span></div>
       </div>
@@ -516,6 +586,7 @@ window.openEditor = async function (examId) {
     document.getElementById("editExamName").value = d.title || "";
     document.getElementById("editCreatorName").value = d.creator || "";
     document.getElementById("editExamDescription").value = d.description || "";
+    document.getElementById("editExamTimeLimit").value = Math.max(0, Number(d.timeLimitMinutes) || 0);
   }
   renderQuestionList();
 };
@@ -539,7 +610,7 @@ async function renderQuestionList() {
         <div class="q-ans-label ${i === q.correctAnswer ? "correct-label" : ""}">
           ${i === q.correctAnswer ? "✅" : ""} Đáp án ${i + 1}
         </div>
-        <input id="qo-${d.id}-${i}" class="field-input ans-input" value="${opt}">
+        <input id="qo-${d.id}-${i}" class="field-input ans-input" value="${escapeHtml(opt)}">
       </div>
     `).join("");
 
@@ -556,7 +627,7 @@ async function renderQuestionList() {
         </div>
         <div class="field-group q-content-edit">
           <label class="field-label">Nội dung câu hỏi</label>
-          <textarea id="qc-${d.id}" class="field-input field-textarea" rows="2">${q.content}</textarea>
+          <textarea id="qc-${d.id}" class="field-input field-textarea" rows="2">${escapeHtml(q.content)}</textarea>
         </div>
         <div class="q-answers-grid">${optInputs}</div>
         <div class="q-correct-row">
@@ -577,7 +648,8 @@ window.saveExamMeta = async function () {
   if (!title) { toast("⚠️ Tên đề không được trống!"); return; }
   const creator = document.getElementById("editCreatorName").value.trim();
   const description = document.getElementById("editExamDescription").value.trim();
-  await updateDoc(doc(db, "exams", currentExamId), { title, creator, description });
+  const timeLimitMinutes = Math.max(0, Math.min(240, Number(document.getElementById("editExamTimeLimit").value) || 0));
+  await updateDoc(doc(db, "exams", currentExamId), { title, creator, description, timeLimitMinutes });
   document.getElementById("editorExamTitle").textContent = title;
   toast("✅ Đã lưu thông tin đề!");
 };

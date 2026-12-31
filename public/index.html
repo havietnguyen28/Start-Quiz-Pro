@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>HKICO Quiz Pro</title>
+  <title>Quiz Pro — Học tập tương tác</title>
+  <meta name="description" content="Tạo bài học tương tác, giao bài tập và theo dõi kết quả học sinh với Quiz Pro.">
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Baloo+2:wght@700;800&display=swap" rel="stylesheet">
   <!-- ✅ SỬA: style.css cùng thư mục với index.html (cả hai đều trong /View/) -->
   <link rel="stylesheet" href="./style.css">
@@ -21,14 +22,14 @@
     <div class="home-logo">
       <span class="logo-icon">🎯</span>
       <div>
-        <div class="logo-title">HKICO Quiz Pro</div>
-        <div class="logo-sub">Luyện thi thông minh</div>
+        <div class="logo-title">Quiz Pro</div>
+        <div class="logo-sub">Học tập tương tác · Dạy và học vui hơn</div>
       </div>
     </div>
 
     <div class="home-card">
-      <h2 class="card-heading">Bắt đầu làm bài</h2>
-      <p class="card-desc">Nhập tên và chọn đề thi để bắt đầu!</p>
+      <h2 class="card-heading">Học theo cách của bạn</h2>
+      <p class="card-desc">Chọn bài học từ thư viện hoặc mở liên kết giáo viên đã chia sẻ.</p>
 
       <div class="field-group">
         <label class="field-label">👤 Họ và tên</label>
@@ -40,6 +41,18 @@
         <select id="examSelect" class="field-input field-select">
           <option value="">-- Đang tải đề... --</option>
         </select>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label">🎮 Cách học</label>
+        <div class="mode-picker" role="group" aria-label="Chọn cách học">
+          <button type="button" id="mode-practice" class="mode-option selected" onclick="setQuizMode('practice')">
+            <span>🌱</span><span><b>Luyện tập</b><small>Phản hồi sau mỗi câu</small></span>
+          </button>
+          <button type="button" id="mode-test" class="mode-option" onclick="setQuizMode('test')">
+            <span>⏱️</span><span><b>Kiểm tra</b><small>Xem kết quả khi nộp bài</small></span>
+          </button>
+        </div>
       </div>
 
       <div id="homeExamInfo" class="exam-info-box hidden"></div>
@@ -232,6 +245,11 @@
               <div class="help-text">💡 Tạo đề trống rồi nhập tay, hoặc dùng câu mẫu để chỉnh sửa nhanh</div>
             </div>
           </div>
+          <div class="field-group">
+            <label class="field-label">Giới hạn thời gian (phút, tùy chọn)</label>
+            <input id="newExamTimeLimit" type="number" class="field-input" min="0" max="240" value="0">
+            <div class="help-text">Để 0 nếu không giới hạn. Khi hết giờ, bài sẽ được nộp tự động.</div>
+          </div>
           <div class="form-actions">
             <button class="btn-primary-sm" onclick="createEmptyExam()">📝 Tạo đề trống</button>
             <button class="btn-secondary-sm" onclick="createExamFromBank()">🎲 Tạo từ câu mẫu</button>
@@ -281,6 +299,10 @@
             <label class="field-label">Mô tả</label>
             <textarea id="editExamDescription" class="field-input field-textarea" rows="3"></textarea>
           </div>
+          <div class="field-group">
+            <label class="field-label">Giới hạn thời gian (phút, 0 = không giới hạn)</label>
+            <input id="editExamTimeLimit" type="number" class="field-input" min="0" max="240" value="0">
+          </div>
           <button class="btn-primary-sm w-full" onclick="saveExamMeta()">💾 Lưu thông tin</button>
         </div>
 
@@ -325,6 +347,6 @@
 <div id="toast" class="toast hidden"></div>
 
 <!-- ✅ SỬA: đường dẫn đúng từ /View/ lên thư mục gốc rồi vào /JavaScript/ -->
-<script src="./script.js"></script>
+<script type="module" src="./script.js"></script>
 </body>
 </html>
