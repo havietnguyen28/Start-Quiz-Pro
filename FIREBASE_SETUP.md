@@ -4,6 +4,8 @@ The GitHub Pages app uses Firebase Authentication and Cloud Firestore. Live
 rooms require students to sign in anonymously so room updates can be restricted
 to the room host and the individual participant.
 
+Open the project in the [Firebase Console](https://console.firebase.google.com/).
+
 ## Enable anonymous sign-in
 
 1. Open the Firebase project used by `public/firebase-config.js`.
