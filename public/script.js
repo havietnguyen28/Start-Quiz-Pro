@@ -618,6 +618,7 @@ window.startLiveGame = async function (examId) {
   try {
     const questionSnapshot = await getDocs(collection(db, "exams", examId, "questions"));
     if (questionSnapshot.empty) return toast("Thêm ít nhất một câu hỏi trước khi tổ chức.");
+    if (questionSnapshot.size > 200) return toast("Một phòng trực tiếp hỗ trợ tối đa 200 câu hỏi.");
     const examSnapshot = await getDoc(doc(db, "exams", examId));
     if (!examSnapshot.exists()) return toast("Không tìm thấy bài học này.");
     const questionDocs = questionSnapshot.docs;
