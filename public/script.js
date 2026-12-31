@@ -1,13 +1,14 @@
 import { db, auth } from "./firebase-config.js";
 import {
   collection, addDoc, getDocs, doc, getDoc,
-  updateDoc, deleteDoc, serverTimestamp, query, orderBy
+  updateDoc, deleteDoc, serverTimestamp, query, orderBy,
+  setDoc, onSnapshot, runTransaction
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
 // =====================
 // UTILS
 // =====================
-import { getAuth, signInWithEmailAndPassword, signOut }
+import { signInAnonymously, signInWithEmailAndPassword, signOut }
 from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 
 function showView(id) {
@@ -94,11 +95,20 @@ document.addEventListener("DOMContentLoaded", () => {
       document.getElementById("studentName").focus();
     }
     if (params.get("mode") === "test") window.setQuizMode("test");
+    const roomCode = params.get("room");
+    if (roomCode) {
+      document.getElementById("roomCodeInput").value = roomCode.replace(/\D/g, "").slice(0, 6);
+      document.getElementById("studentName").focus();
+    }
   });
   document.getElementById("examSelect").addEventListener("change", e => renderHomeExamInfo(e.target.value));
 });
 
 window.goHome = function () {
+  if (studentRoom) {
+    clearRoomSubscriptions();
+    studentRoom = null;
+  }
   showView("view-home");
   renderExamSelect();
 };
@@ -153,6 +163,99 @@ let quizStartTime = null;
 let timerInterval = null;
 let quizTimeLimitSeconds = 0;
 let quizSubmitting = false;
+let studentRoom = null;
+let activeTeacherRoom = null;
+let activeTeacherQuestions = [];
+let activeTeacherParticipants = [];
+let activeTeacherResponses = [];
+let roomUnsubscribers = [];
+
+function clearRoomSubscriptions() {
+  roomUnsubscribers.forEach(unsubscribe => unsubscribe());
+  roomUnsubscribers = [];
+}
+
+function listenToStudentRoom(code) {
+  clearRoomSubscriptions();
+  const roomRef = doc(db, "rooms", code);
+  roomUnsubscribers.push(onSnapshot(roomRef, snapshot => {
+    if (!snapshot.exists()) {
+      toast("Phòng học đã bị đóng.");
+      window.leaveLiveRoom();
+      return;
+    }
+    studentRoom = { code, ...snapshot.data() };
+    if (studentRoom.status === "active" && document.getElementById("view-waiting").classList.contains("active")) {
+      window.startQuiz();
+    } else if (studentRoom.status === "active" && document.getElementById("view-quiz").classList.contains("active")) {
+      const nextIndex = Math.min(studentRoom.currentIndex || 0, quizQuestions.length - 1);
+      if (nextIndex !== currentIndex) {
+        currentIndex = nextIndex;
+        renderQuestion();
+      }
+    } else if (studentRoom.status === "ended" && document.getElementById("view-quiz").classList.contains("active")) {
+      window.submitQuiz();
+    } else if (studentRoom.status === "lobby" && document.getElementById("view-waiting").classList.contains("active")) {
+      document.getElementById("waitingRoomStatus").textContent = "Đang chờ giáo viên bắt đầu...";
+    }
+  }, error => toast("Không thể đồng bộ phòng: " + error.message)));
+}
+
+window.joinLiveRoom = async function () {
+  const code = document.getElementById("roomCodeInput").value.replace(/\D/g, "").slice(0, 6);
+  const name = document.getElementById("studentName").value.trim();
+  if (!/^\d{6}$/.test(code)) return toast("Nhập mã phòng gồm 6 chữ số.");
+  if (!name) return toast("Nhập tên của bạn trước khi vào phòng.");
+
+  try {
+    if (!auth.currentUser) await signInAnonymously(auth);
+    const roomSnapshot = await getDoc(doc(db, "rooms", code));
+    if (!roomSnapshot.exists()) return toast("Không tìm thấy phòng. Kiểm tra lại mã nhé.");
+    const room = roomSnapshot.data();
+    if (room.status === "ended") return toast("Phòng này đã kết thúc.");
+    const examSnapshot = await getDoc(doc(db, "exams", room.examId));
+    if (!examSnapshot.exists()) return toast("Bài học của phòng này không còn khả dụng.");
+
+    studentRoom = { code, ...room };
+    document.getElementById("examSelect").value = room.examId;
+    const participantRef = doc(db, "rooms", code, "participants", auth.currentUser.uid);
+    const existingParticipant = await getDoc(participantRef);
+    const previousParticipant = existingParticipant.exists() ? existingParticipant.data() : {};
+    await setDoc(participantRef, {
+      uid: auth.currentUser.uid,
+      name: name.slice(0, 80),
+      score: previousParticipant.score || 0,
+      correct: previousParticipant.correct || 0,
+      answeredCount: previousParticipant.answeredCount || 0,
+      completed: Boolean(previousParticipant.completed),
+      joinedAt: previousParticipant.joinedAt || serverTimestamp()
+    });
+    listenToStudentRoom(code);
+    if (room.status === "active") {
+      await window.startQuiz();
+    } else {
+      document.getElementById("waitingRoomTitle").textContent = room.examTitle || "Đã vào phòng";
+      document.getElementById("waitingRoomStatus").textContent = "Đang chờ giáo viên bắt đầu...";
+      document.getElementById("waitingRoomCode").textContent = code;
+      showView("view-waiting");
+    }
+  } catch (error) {
+    toast("Không thể vào phòng: " + error.message);
+  }
+};
+
+window.leaveLiveRoom = function () {
+  clearRoomSubscriptions();
+  studentRoom = null;
+  showView("view-home");
+};
+
+window.leaveTeacherRoom = function () {
+  clearRoomSubscriptions();
+  activeTeacherRoom = null;
+  activeTeacherQuestions = [];
+  managerTab("live");
+};
 
 window.startQuiz = async function () {
   const name = document.getElementById("studentName").value.trim();
@@ -163,12 +266,20 @@ window.startQuiz = async function () {
   const snap = await getDocs(collection(db, "exams", examId, "questions"));
   if (snap.empty) { toast("⚠️ Đề này chưa có câu hỏi!"); return; }
 
-  quizQuestions = [];
-  snap.forEach(d => quizQuestions.push({ id: d.id, ...d.data() }));
-  // shuffle
-  quizQuestions.sort(() => Math.random() - 0.5);
+  const fetchedQuestions = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  if (studentRoom?.examId === examId && Array.isArray(studentRoom.questionIds)) {
+    const questionMap = new Map(fetchedQuestions.map(question => [question.id, question]));
+    quizQuestions = studentRoom.questionIds.map(id => questionMap.get(id)).filter(Boolean);
+  } else {
+    quizQuestions = fetchedQuestions.sort(() => Math.random() - 0.5);
+  }
+  if (!quizQuestions.length) { toast("⚠️ Phòng chưa có câu hỏi khả dụng."); return; }
 
   currentIndex = 0;
+  if (studentRoom?.status === "active") {
+    currentIndex = Math.min(studentRoom.currentIndex || 0, quizQuestions.length - 1);
+    quizMode = "practice";
+  }
   userAnswers = new Array(quizQuestions.length).fill(null);
 
   const examSnap = await getDoc(doc(db, "exams", examId));
@@ -205,6 +316,7 @@ function startTimer() {
 
 function renderQuestion() {
   const q = quizQuestions[currentIndex];
+  if (!q) return;
   const total = quizQuestions.length;
 
   document.getElementById("questionCounter").textContent = `Câu ${currentIndex + 1} / ${total}`;
@@ -241,13 +353,16 @@ function renderQuestion() {
   });
 
   document.getElementById("btnPrev").disabled = currentIndex === 0;
+  document.getElementById("btnPrev").classList.toggle("hidden", Boolean(studentRoom));
   const nextBtn = document.getElementById("btnNext");
-  nextBtn.disabled = userAnswers[currentIndex] === null;
+  nextBtn.disabled = studentRoom?.status === "active" || userAnswers[currentIndex] === null;
+  nextBtn.classList.toggle("hidden", Boolean(studentRoom));
+  document.getElementById("dotNav").classList.toggle("hidden", Boolean(studentRoom));
   nextBtn.textContent = currentIndex === total - 1 ? "Xem kết quả →" : "Câu sau →";
 
   const submitBtn = document.getElementById("btnSubmit");
   const allAnswered = userAnswers.every(a => a !== null);
-  if (allAnswered) submitBtn.classList.remove("hidden");
+  if (allAnswered && !studentRoom) submitBtn.classList.remove("hidden");
   else submitBtn.classList.add("hidden");
 
   renderDots();
@@ -268,12 +383,37 @@ function selectAnswer(i) {
       btn.classList.add("selected");
     }
   });
-  document.getElementById("btnNext").disabled = false;
+  document.getElementById("btnNext").disabled = Boolean(studentRoom);
+  if (studentRoom && auth.currentUser) recordLiveAnswer(q, i).catch(error => toast("Không lưu được câu trả lời: " + error.message));
 
   // show submit if all done
   const allAnswered = userAnswers.every(a => a !== null);
-  if (allAnswered) document.getElementById("btnSubmit").classList.remove("hidden");
+  if (allAnswered && !studentRoom) document.getElementById("btnSubmit").classList.remove("hidden");
   renderDots();
+}
+
+async function recordLiveAnswer(question, selectedIndex) {
+  if (!studentRoom || !auth.currentUser) return;
+  const uid = auth.currentUser.uid;
+  const isCorrect = selectedIndex === question.correctAnswer;
+  const correct = userAnswers.reduce((count, answer, index) => count + (answer === quizQuestions[index]?.correctAnswer ? 1 : 0), 0);
+  const answerRef = doc(db, "rooms", studentRoom.code, "responses", `${uid}_${question.id}`);
+  const participantRef = doc(db, "rooms", studentRoom.code, "participants", uid);
+  await Promise.all([
+    setDoc(answerRef, {
+      uid,
+      questionId: question.id,
+      questionIndex: currentIndex,
+      selectedIndex,
+      isCorrect,
+      answeredAt: serverTimestamp()
+    }),
+    updateDoc(participantRef, {
+      score: correct,
+      correct,
+      answeredCount: userAnswers.filter(answer => answer !== null).length
+    })
+  ]);
 }
 
 function renderDots() {
@@ -324,9 +464,21 @@ window.submitQuiz = async function () {
   try {
     await addDoc(collection(db, "submissions"), {
       examId, fullName: name, score, totalScore: total,
-      elapsedSeconds: elapsed, submitTime: serverTimestamp()
+      elapsedSeconds: elapsed, mode: quizMode, submitTime: serverTimestamp()
     });
   } catch (e) { console.warn("Save failed", e); }
+  if (studentRoom && auth.currentUser) {
+    try {
+      await updateDoc(doc(db, "rooms", studentRoom.code, "participants", auth.currentUser.uid), {
+        score,
+        correct: score,
+        answeredCount: userAnswers.filter(answer => answer !== null).length,
+        completed: true
+      });
+    } catch (e) {
+      toast("Bài đã nộp nhưng không thể cập nhật bảng phòng: " + e.message);
+    }
+  }
 
   // result view
   const emoji = pct >= 80 ? "🎉" : pct >= 60 ? "😊" : pct >= 40 ? "😐" : "😢";
@@ -417,12 +569,13 @@ window.clearLeaderboard = async function () {
 // =====================
 
 window.managerTab = function (tab) {
-  ["exams", "create", "submissions"].forEach(t => {
+  ["exams", "create", "live", "submissions"].forEach(t => {
     document.getElementById(`panel-${t}`).classList.toggle("active", t === tab);
     document.getElementById(`panel-${t}`).classList.toggle("hidden", t !== tab);
     document.getElementById(`tab-${t}`).classList.toggle("active", t === tab);
   });
   if (tab === "exams") renderExamList();
+  if (tab === "live") renderLiveRoom();
   if (tab === "submissions") renderSubmissions();
 };
 
@@ -450,6 +603,7 @@ async function renderExamList() {
         </div>
         <div class="exam-card-actions">
           <button class="btn-primary-sm" onclick="openEditor('${examId}')">✏️ Chỉnh sửa</button>
+          <button class="btn-primary-sm" onclick="startLiveGame('${examId}')">🎮 Tổ chức</button>
           <button class="btn-secondary-sm" onclick="shareQuiz('${examId}')">🔗 Chia sẻ</button>
           <button class="btn-danger-sm" onclick="deleteExam('${examId}')">🗑 Xóa</button>
         </div>
@@ -458,6 +612,138 @@ async function renderExamList() {
   }
   list.innerHTML = html;
 }
+
+window.startLiveGame = async function (examId) {
+  if (!auth.currentUser) return toast("Đăng nhập lại tài khoản giáo viên trước khi mở phòng.");
+  try {
+    const questionSnapshot = await getDocs(collection(db, "exams", examId, "questions"));
+    if (questionSnapshot.empty) return toast("Thêm ít nhất một câu hỏi trước khi tổ chức.");
+    const examSnapshot = await getDoc(doc(db, "exams", examId));
+    if (!examSnapshot.exists()) return toast("Không tìm thấy bài học này.");
+    const questionDocs = questionSnapshot.docs;
+    let code = "";
+    let room = null;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const random = new Uint32Array(1);
+      crypto.getRandomValues(random);
+      code = String(100000 + (random[0] % 900000));
+      const roomRef = doc(db, "rooms", code);
+      const created = await runTransaction(db, async transaction => {
+        if ((await transaction.get(roomRef)).exists()) return false;
+        room = {
+          code,
+          hostUid: auth.currentUser.uid,
+          examId,
+          examTitle: examSnapshot.data().title || "Bài học",
+          questionIds: questionDocs.map(question => question.id),
+          currentIndex: 0,
+          status: "lobby",
+          createdAt: serverTimestamp()
+        };
+        transaction.set(roomRef, room);
+        return true;
+      });
+      if (created) break;
+      code = "";
+    }
+    if (!code || !room) throw new Error("Không tạo được mã phòng duy nhất. Hãy thử lại.");
+    clearRoomSubscriptions();
+    activeTeacherRoom = { ...room, createdAt: Date.now() };
+    activeTeacherQuestions = questionDocs.map(question => ({ id: question.id, ...question.data() }));
+    activeTeacherParticipants = [];
+    activeTeacherResponses = [];
+    roomUnsubscribers.push(onSnapshot(doc(db, "rooms", code), snapshot => {
+      if (snapshot.exists()) {
+        activeTeacherRoom = { code, ...snapshot.data() };
+        renderLiveRoom();
+      }
+    }, error => toast("Lỗi đồng bộ phòng: " + error.message)));
+    roomUnsubscribers.push(onSnapshot(collection(db, "rooms", code, "participants"), snapshot => {
+      activeTeacherParticipants = snapshot.docs.map(participant => ({ uid: participant.id, ...participant.data() }));
+      renderLiveRoom();
+    }, error => toast("Lỗi tải danh sách học sinh: " + error.message)));
+    roomUnsubscribers.push(onSnapshot(collection(db, "rooms", code, "responses"), snapshot => {
+      activeTeacherResponses = snapshot.docs.map(response => response.data());
+      renderLiveRoom();
+    }, error => toast("Lỗi tải câu trả lời: " + error.message)));
+    managerTab("live");
+  } catch (error) {
+    toast("Không thể tạo phòng trực tiếp: " + error.message);
+  }
+};
+
+function renderLiveRoom() {
+  const panel = document.getElementById("liveRoomPanel");
+  if (!panel) return;
+  const room = activeTeacherRoom;
+  if (!room) {
+    panel.innerHTML = `<div class="empty-state">Chọn một bài học trong thư viện và nhấn “Tổ chức” để mở phòng.</div>`;
+    return;
+  }
+  const joinUrl = new URL("./", window.location.href);
+  joinUrl.searchParams.set("room", room.code);
+  const question = activeTeacherQuestions[room.currentIndex];
+  const answered = activeTeacherResponses.filter(response => response.questionIndex === room.currentIndex).length;
+  const statusLabel = { lobby: "Đang chờ", active: "Đang diễn ra", ended: "Đã kết thúc" }[room.status] || room.status;
+  panel.innerHTML = `
+    <div class="live-room-card">
+      <div class="panel-header">
+        <div><h3>${escapeHtml(room.examTitle)}</h3><div class="exam-card-meta">${statusLabel} · ${activeTeacherQuestions.length} câu hỏi</div></div>
+      </div>
+      <div class="live-room-code">${escapeHtml(room.code)}</div>
+      <p class="exam-card-meta">Học sinh nhập mã phòng hoặc mở link: <a href="${escapeHtml(joinUrl.href)}">${escapeHtml(joinUrl.href)}</a></p>
+      <div class="live-room-actions">
+        <button class="btn-secondary-sm" onclick="copyLiveRoomLink()">🔗 Sao chép link</button>
+        ${room.status === "lobby" ? `<button class="btn-primary-sm" onclick="liveRoomAction('start')">▶ Bắt đầu</button>` : ""}
+        ${room.status === "active" ? `<button class="btn-secondary-sm" onclick="liveRoomAction('previous')" ${room.currentIndex <= 0 ? "disabled" : ""}>← Câu trước</button><button class="btn-primary-sm" onclick="liveRoomAction('next')">Câu tiếp →</button>` : ""}
+        ${room.status !== "ended" ? `<button class="btn-danger-sm" onclick="liveRoomAction('end')">Kết thúc phiên</button>` : ""}
+      </div>
+      ${question ? `<div class="live-question-preview">Câu ${room.currentIndex + 1}/${activeTeacherQuestions.length}: ${escapeHtml(question.content)}<div class="exam-card-meta">${answered} lượt trả lời ở câu này</div></div>` : ""}
+      <h3>Học sinh trong phòng (${activeTeacherParticipants.length})</h3>
+      <div class="live-participants">
+        ${activeTeacherParticipants.map(participant => {
+          const answers = activeTeacherResponses.filter(response => response.uid === participant.uid);
+          const correctCount = answers.filter(response => response.isCorrect).length;
+          return `<div class="live-participant"><b>${escapeHtml(participant.name)}</b><div class="exam-card-meta">${correctCount} đúng · ${answers.length}/${activeTeacherQuestions.length} đã trả lời${participant.completed ? " · Hoàn thành" : ""}</div></div>`;
+        }).join("") || `<p class="exam-card-meta">Chưa có học sinh tham gia.</p>`}
+      </div>
+    </div>`;
+};
+
+window.liveRoomAction = async function (action) {
+  if (!activeTeacherRoom || !auth.currentUser || activeTeacherRoom.hostUid !== auth.currentUser.uid) {
+    return toast("Chỉ giáo viên tạo phòng mới có thể điều khiển phiên này.");
+  }
+  const roomRef = doc(db, "rooms", activeTeacherRoom.code);
+  try {
+    if (action === "start") {
+      await updateDoc(roomRef, { status: "active", currentIndex: 0 });
+    } else if (action === "next") {
+      const next = activeTeacherRoom.currentIndex + 1;
+      await updateDoc(roomRef, next >= activeTeacherQuestions.length
+        ? { status: "ended" }
+        : { currentIndex: next });
+    } else if (action === "previous") {
+      await updateDoc(roomRef, { currentIndex: Math.max(0, activeTeacherRoom.currentIndex - 1) });
+    } else if (action === "end") {
+      await updateDoc(roomRef, { status: "ended" });
+    }
+  } catch (error) {
+    toast("Không thể cập nhật phòng: " + error.message);
+  }
+};
+
+window.copyLiveRoomLink = async function () {
+  if (!activeTeacherRoom) return;
+  const url = new URL("./", window.location.href);
+  url.searchParams.set("room", activeTeacherRoom.code);
+  try {
+    await navigator.clipboard.writeText(url.href);
+    toast("Đã sao chép link tham gia phòng.");
+  } catch {
+    window.prompt("Sao chép link tham gia phòng:", url.href);
+  }
+};
 
 window.createEmptyExam = async function () {
   const title = document.getElementById("newExamName").value.trim();

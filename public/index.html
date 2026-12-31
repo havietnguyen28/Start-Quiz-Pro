@@ -43,6 +43,14 @@
         </select>
       </div>
 
+      <div class="field-group join-room-group">
+        <label class="field-label" for="roomCodeInput">🔑 Vào phòng trực tiếp</label>
+        <div class="join-room-row">
+          <input id="roomCodeInput" class="field-input" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="Mã phòng 6 số">
+          <button type="button" class="btn-secondary-sm" onclick="joinLiveRoom()">Vào phòng</button>
+        </div>
+      </div>
+
       <div class="field-group">
         <label class="field-label">🎮 Cách học</label>
         <div class="mode-picker" role="group" aria-label="Chọn cách học">
@@ -113,6 +121,19 @@
       <div id="resultEmoji" class="result-emoji">🎉</div>
       <div id="resultScore" class="result-score">10/10</div>
       <div id="resultMsg" class="result-msg">Xuất sắc!</div>
+    </div>
+
+    <!-- ========== PHÒNG CHỜ TRỰC TIẾP ========== -->
+    <div id="view-waiting" class="view hidden">
+      <div class="center-wrap">
+        <div class="login-card waiting-card">
+          <div class="login-icon">🎮</div>
+          <h2 id="waitingRoomTitle">Đã vào phòng</h2>
+          <p id="waitingRoomStatus" class="card-desc">Đang chờ giáo viên bắt đầu...</p>
+          <div id="waitingRoomCode" class="room-code-display"></div>
+          <button class="btn-ghost-sm" onclick="leaveLiveRoom()">Rời phòng</button>
+        </div>
+      </div>
     </div>
 
     <div class="result-stats">
@@ -195,6 +216,7 @@
       <nav class="sidebar-nav">
         <a class="nav-item active" onclick="managerTab('exams')" id="tab-exams">📋 Danh sách đề</a>
         <a class="nav-item" onclick="managerTab('create')" id="tab-create">➕ Tạo đề mới</a>
+        <a class="nav-item" onclick="managerTab('live')" id="tab-live">🎮 Phòng trực tiếp</a>
         <a class="nav-item" onclick="managerTab('submissions')" id="tab-submissions">📊 Kết quả học sinh</a>
       </nav>
       <div class="sidebar-footer">
@@ -264,6 +286,15 @@
           <button class="btn-danger-sm" onclick="clearAllSubmissions()">🗑 Xóa tất cả</button>
         </div>
         <div id="submissionList" class="lb-list"></div>
+      </div>
+
+      <!-- Tab: Phòng trực tiếp -->
+      <div id="panel-live" class="manager-panel hidden">
+        <div class="panel-header">
+          <h2>🎮 Phòng học trực tiếp</h2>
+          <button class="btn-ghost-sm" onclick="leaveTeacherRoom()">Đóng phiên</button>
+        </div>
+        <div id="liveRoomPanel"></div>
       </div>
 
     </div>

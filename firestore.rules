@@ -40,5 +40,111 @@ service cloud.firestore {
       allow read: if isLoggedIn();
       allow update, delete: if false;
     }
+
+    // A room can be fetched by its six-digit code, but only its signed-in
+    // host can change the room state or read the participant/answer lists.
+    match /rooms/{roomId} {
+      function isRoomHost() {
+        return request.auth != null
+          && get(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid == request.auth.uid;
+      }
+
+      allow get: if true;
+      allow list: if isRoomHost();
+      allow create: if isLoggedIn()
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.code == roomId
+        && request.resource.data.examId is string
+        && request.resource.data.examTitle is string
+        && request.resource.data.status == "lobby"
+        && request.resource.data.currentIndex == 0
+        && request.resource.data.questionIds is list
+        && request.resource.data.questionIds.size() > 0
+        && request.resource.data.questionIds.size() <= 200
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+          "code", "hostUid", "examId", "examTitle", "questionIds",
+          "currentIndex", "status", "createdAt"
+        ]);
+      allow update: if isRoomHost()
+        && request.resource.data.hostUid == resource.data.hostUid
+        && request.resource.data.code == resource.data.code
+        && request.resource.data.examId == resource.data.examId
+        && request.resource.data.questionIds == resource.data.questionIds
+        && request.resource.data.status in ["lobby", "active", "ended"]
+        && request.resource.data.currentIndex is int
+        && request.resource.data.currentIndex >= 0
+        && request.resource.data.currentIndex < resource.data.questionIds.size()
+        && request.resource.data.keys().hasOnly([
+          "code", "hostUid", "examId", "examTitle", "questionIds",
+          "currentIndex", "status", "createdAt"
+        ]);
+      allow delete: if isRoomHost();
+
+      match /participants/{participantUid} {
+        function validParticipant() {
+          return request.resource.data.keys().hasAll([
+              "uid", "name", "score", "correct", "answeredCount", "completed", "joinedAt"
+            ])
+            && request.resource.data.keys().hasOnly([
+              "uid", "name", "score", "correct", "answeredCount", "completed", "joinedAt"
+            ])
+            && request.resource.data.uid == participantUid
+            && request.resource.data.name is string
+            && request.resource.data.name.size() > 0
+            && request.resource.data.name.size() <= 80
+            && request.resource.data.score is int
+            && request.resource.data.score >= 0
+            && request.resource.data.correct is int
+            && request.resource.data.correct >= 0
+            && request.resource.data.answeredCount is int
+            && request.resource.data.answeredCount >= 0
+            && request.resource.data.completed is bool
+            && request.resource.data.joinedAt is timestamp;
+        }
+
+        allow get, list: if isRoomHost()
+          || (isLoggedIn() && request.auth.uid == participantUid);
+        allow create: if isLoggedIn()
+          && request.auth.uid == participantUid
+          && get(/databases/$(database)/documents/rooms/$(roomId)).data.status in ["lobby", "active"]
+          && validParticipant();
+        allow update: if isLoggedIn()
+          && request.auth.uid == participantUid
+          && request.resource.data.joinedAt == resource.data.joinedAt
+          && validParticipant();
+        allow delete: if isRoomHost();
+      }
+
+      match /responses/{responseId} {
+        function validResponse() {
+          let room = get(/databases/$(database)/documents/rooms/$(roomId)).data;
+          let questionId = request.resource.data.questionId;
+          let question = get(
+            /databases/$(database)/documents/exams/$(room.examId)/questions/$(questionId)
+          ).data;
+          return request.resource.data.keys().hasAll([
+              "uid", "questionId", "questionIndex", "selectedIndex", "isCorrect", "answeredAt"
+            ])
+            && request.resource.data.keys().hasOnly([
+              "uid", "questionId", "questionIndex", "selectedIndex", "isCorrect", "answeredAt"
+            ])
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.questionId is string
+            && request.resource.data.questionIndex is int
+            && request.resource.data.selectedIndex is int
+            && request.resource.data.isCorrect is bool
+            && request.resource.data.answeredAt is timestamp
+            && room.status == "active"
+            && request.resource.data.questionIndex == room.currentIndex
+            && room.questionIds[room.currentIndex] == questionId
+            && request.resource.data.isCorrect == (request.resource.data.selectedIndex == question.correctAnswer);
+        }
+
+        allow get, list: if isRoomHost();
+        allow create, update: if isLoggedIn() && validResponse();
+        allow delete: if isRoomHost();
+      }
+    }
   }
 }

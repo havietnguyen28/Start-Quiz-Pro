@@ -118,6 +118,24 @@ body {
 .mode-option b { font-size: 13px; }
 .mode-option small { margin-top: 2px; color: var(--text-2); font-size: 11px; }
 .mode-option:hover, .mode-option.selected { border-color: var(--primary); background: var(--primary-light); }
+.join-room-row { display: flex; gap: 8px; }
+.join-room-row .field-input { min-width: 0; text-align: center; letter-spacing: .18em; font-weight: 800; }
+.waiting-card { border-top: 5px solid var(--primary); }
+.room-code-display {
+  margin: 8px 0 20px; padding: 14px; border-radius: var(--radius);
+  background: var(--primary-light); color: var(--primary-dark);
+  font-family: 'Baloo 2', cursive; font-size: 34px; font-weight: 800; letter-spacing: .18em;
+}
+.live-room-card { background: #fff; border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow); }
+.live-room-code {
+  margin: 14px 0; padding: 16px; border-radius: var(--radius);
+  background: var(--primary-light); color: var(--primary-dark);
+  font-family: 'Baloo 2', cursive; font-size: 42px; font-weight: 800; letter-spacing: .2em; text-align: center;
+}
+.live-room-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.live-participants { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); gap: 8px; margin-top: 12px; }
+.live-participant { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
+.live-question-preview { padding: 16px; margin: 14px 0; border-radius: var(--radius); background: var(--bg); font-weight: 800; }
 
 /* ===== FIELDS ===== */
 .field-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
